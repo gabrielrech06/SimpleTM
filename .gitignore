@@ -2,7 +2,5 @@ __pycache__/
 *.py[cod]
 /dataset/
 /checkpoints/
-/logs/
-/results/
 /result_long_term_forecast.txt
 /.vscode/

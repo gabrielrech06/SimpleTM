@@ -1,0 +1,78 @@
+Args in experiment:
+Namespace(is_training=1, model_id='ETTh1', model='SimpleTM', data='ETTh1', root_path='./dataset/ETT-small/', data_path='ETTh1.csv', features='M', target='OT', freq='h', checkpoints='./checkpoints/', seq_len=96, label_len=0, pred_len=96, enc_in=7, dec_in=7, c_out=7, n_heads=8, d_layers=1, moving_avg=25, factor=1, distil=True, dropout=0.1, geomattn_dropout=0.5, embed='timeF', activation='gelu', do_predict=False, num_workers=10, itr=1, train_epochs=10, batch_size=256, patience=3, learning_rate=0.02, des='Exp', loss='MSE', lradj='TST', pct_start=0.2, use_amp=False, use_gpu=True, gpu=0, use_multi_gpu=False, devices='0,1,2,3', exp_name='MTSF', channel_independence=False, inverse=False, class_strategy='projection', target_root_path='./data/electricity/', target_data_path='electricity.csv', efficient_training=False, use_norm=1, partial_start_index=0, requires_grad=True, wv='db1', m=3, kernel_size=None, alpha=0.3, l1_weight=0.0005, d_model=32, d_ff=32, e_layers=1, compile=False, output_attention=False, fix_seed=2028)
+Use GPU: cuda:0
+Total trainable parameters: 12856
+Memory usage for trainable parameters: 0.05 MB
+Static memory footprint (allocated): 0.06 MB
+Static memory footprint (reserved): 2.00 MB
+>>>>>>>start training : ETTh1_ETTh1_96_96_32_32_1_db1_None_3_0.3_0.0005_0.02_TST_256_2028_1>>>>>>>>>>>>>>>>>>>>>>>>>>
+train 8449
+val 2785
+test 2785
+	iters: 30, epoch: 1 | loss: 0.4228165
+	speed: 0.0472s/iter; left time: 14.2164s
+Epoch: 1 cost time: 1.5593328475952148
+Epoch: 1, Steps: 33 | Train Loss: 0.5027579 Vali Loss: 0.7519096 Test Loss: 0.4250748
+Validation loss decreased (inf --> 0.751910).  Saving model ...
+Updating learning rate to 0.010631971954266867
+	iters: 30, epoch: 2 | loss: 0.3574153
+	speed: 0.0602s/iter; left time: 16.1444s
+Epoch: 2 cost time: 1.2998425960540771
+Epoch: 2, Steps: 33 | Train Loss: 0.3840972 Vali Loss: 0.7029909 Test Loss: 0.3831661
+Validation loss decreased (0.751910 --> 0.702991).  Saving model ...
+Updating learning rate to 0.019999291964499063
+	iters: 30, epoch: 3 | loss: 0.3747129
+	speed: 0.0587s/iter; left time: 13.7921s
+Epoch: 3 cost time: 1.290337085723877
+Epoch: 3, Steps: 33 | Train Loss: 0.3661877 Vali Loss: 0.7033048 Test Loss: 0.3794324
+EarlyStopping counter: 1 out of 3
+Updating learning rate to 0.019192606265404512
+	iters: 30, epoch: 4 | loss: 0.3714144
+	speed: 0.0609s/iter; left time: 12.2937s
+Epoch: 4 cost time: 1.3128767013549805
+Epoch: 4, Steps: 33 | Train Loss: 0.3589087 Vali Loss: 0.6950316 Test Loss: 0.3706000
+Validation loss decreased (0.702991 --> 0.695032).  Saving model ...
+Updating learning rate to 0.01698643568322283
+	iters: 30, epoch: 5 | loss: 0.3714163
+	speed: 0.0620s/iter; left time: 10.4840s
+Epoch: 5 cost time: 1.3837950229644775
+Epoch: 5, Steps: 33 | Train Loss: 0.3542838 Vali Loss: 0.6840209 Test Loss: 0.3756256
+Validation loss decreased (0.695032 --> 0.684021).  Saving model ...
+Updating learning rate to 0.013716649690105047
+	iters: 30, epoch: 6 | loss: 0.3531962
+	speed: 0.0625s/iter; left time: 8.5027s
+Epoch: 6 cost time: 1.325408935546875
+Epoch: 6, Steps: 33 | Train Loss: 0.3505052 Vali Loss: 0.6824970 Test Loss: 0.3716088
+Validation loss decreased (0.684021 --> 0.682497).  Saving model ...
+Updating learning rate to 0.00988104356281951
+	iters: 30, epoch: 7 | loss: 0.3487074
+	speed: 0.0610s/iter; left time: 6.2825s
+Epoch: 7 cost time: 1.3325893878936768
+Epoch: 7, Steps: 33 | Train Loss: 0.3478810 Vali Loss: 0.6735829 Test Loss: 0.3696602
+Validation loss decreased (0.682497 --> 0.673583).  Saving model ...
+Updating learning rate to 0.006063553564389314
+	iters: 30, epoch: 8 | loss: 0.3421080
+	speed: 0.0600s/iter; left time: 4.1998s
+Epoch: 8 cost time: 1.3251922130584717
+Epoch: 8, Steps: 33 | Train Loss: 0.3448472 Vali Loss: 0.6715484 Test Loss: 0.3684224
+Validation loss decreased (0.673583 --> 0.671548).  Saving model ...
+Updating learning rate to 0.002845357941442444
+	iters: 30, epoch: 9 | loss: 0.3394834
+	speed: 0.0678s/iter; left time: 2.5088s
+Epoch: 9 cost time: 1.569655179977417
+Epoch: 9, Steps: 33 | Train Loss: 0.3431582 Vali Loss: 0.6685453 Test Loss: 0.3676914
+Validation loss decreased (0.671548 --> 0.668545).  Saving model ...
+Updating learning rate to 0.000716397804556595
+	iters: 30, epoch: 10 | loss: 0.3802888
+	speed: 0.0650s/iter; left time: 0.2601s
+Epoch: 10 cost time: 1.432882308959961
+Epoch: 10, Steps: 33 | Train Loss: 0.3422115 Vali Loss: 0.6784435 Test Loss: 0.3675270
+EarlyStopping counter: 1 out of 3
+Updating learning rate to 7.880355009381883e-07
+>>>>>>>testing : ETTh1_ETTh1_96_96_32_32_1_db1_None_3_0.3_0.0005_0.02_TST_256_2028_1<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+test 2785
+test shape: (10, 256, 96, 7) (10, 256, 96, 7)
+test shape: (2560, 96, 7) (2560, 96, 7)
+mse:0.36769139766693115, mae:0.39371761679649353
+rmse:0.6063756346702576, mape:0.6621614694595337, mspe:48111.65234375
+Wall time: 21.82 seconds
