@@ -27,6 +27,9 @@ FINAL_METRICS_RE = re.compile(
 )
 WALL_TIME_RE = re.compile(rf"^Wall time: (?P<wall_time>{NUMBER}) seconds$", re.MULTILINE)
 PARAMS_RE = re.compile(r"^Total trainable parameters: (?P<params>\d+)$", re.MULTILINE)
+TOTAL_PARAMS_RE = re.compile(r"^Total parameters:[^\n]*$", re.MULTILINE)
+EXPERIMENT_ARG_RE = re.compile(r"^Namespace\(.*\bexperiment=['\"](?P<experiment>[^'\"]+)['\"][,)]", re.MULTILINE)
+LEGACY_TRAINABLE_MODEL_RE = re.compile(r"^Namespace\(.*\bmodel='SimpleTM'.*\brequires_grad=True[,)]", re.MULTILINE)
 SEED_ARG_RE = re.compile(r"^Namespace\(.*\bfix_seed=(?P<seed>\d+)[,)]", re.MULTILINE)
 EPOCHS_ARG_RE = re.compile(r"^Namespace\(.*\btrain_epochs=(?P<train_epochs>\d+)[,)]", re.MULTILINE)
 EPOCH_TIME_RE = re.compile(rf"^Epoch: (?P<epoch>\d+) cost time: (?P<time>{NUMBER})$")
@@ -44,6 +47,7 @@ METRICS_FIELDS = (
     "seed",
     "mse",
     "mae",
+    "total_params",
     "trainable_params",
     "epochs_run",
     "best_epoch",
@@ -75,6 +79,7 @@ SUMMARY_FIELDS = (
     "experiment",
     "dataset",
     "valid_runs",
+    "total_params",
     "trainable_params",
     *(f"{field}_{stat}" for field in AGGREGATES for stat in ("mean", "std")),
 )
@@ -107,6 +112,7 @@ class RunMetrics:
     seed: int
     mse: float
     mae: float
+    total_params: int
     trainable_params: int
     epochs_run: int
     best_epoch: int
@@ -212,6 +218,26 @@ def parse_log(path: Path, run_id: RunId) -> tuple[RunMetrics, list[dict[str, obj
 
     mse, mae, wall_time = _parse_testing_section(testing_text)
     params = int(_find_unique(PARAMS_RE, training_text, "número de parâmetros treináveis").group("params"))
+    declared_experiment = EXPERIMENT_ARG_RE.search(training_text)
+    if declared_experiment and declared_experiment["experiment"] != run_id.experiment:
+        raise ValueError("inconsistente: a variante no log difere do nome do arquivo")
+
+    if (
+        run_id.experiment == "E0"
+        and declared_experiment is None
+        and LEGACY_TRAINABLE_MODEL_RE.search(training_text)
+        and not TOTAL_PARAMS_RE.search(training_text)
+    ):
+        # No SimpleTM original, apenas os filtros podem ser congelados por configuração.
+        total_params = params
+    else:
+        total_record = _find_unique(TOTAL_PARAMS_RE, training_text, "número total de parâmetros")
+        total_text = total_record[0].removeprefix("Total parameters:").strip()
+        if not total_text.isdecimal():
+            raise ValueError("inconsistente: número total de parâmetros inválido")
+        total_params = int(total_text)
+    if total_params < params:
+        raise ValueError("inconsistente: mais parâmetros treináveis que parâmetros totais")
 
     if seed_match := SEED_ARG_RE.search(training_text):
         logged_seed = int(seed_match.group("seed"))
@@ -233,6 +259,7 @@ def parse_log(path: Path, run_id: RunId) -> tuple[RunMetrics, list[dict[str, obj
         seed=run_id.seed,
         mse=mse,
         mae=mae,
+        total_params=total_params,
         trainable_params=params,
         epochs_run=len(epochs),
         best_epoch=best.epoch,
@@ -248,10 +275,20 @@ def parse_log(path: Path, run_id: RunId) -> tuple[RunMetrics, list[dict[str, obj
 def discover_logs(input_dir: Path) -> tuple[list[tuple[RunId, Path]], list[str]]:
     """Localiza logs válidos e exclui grupos com arquivos duplicados para a mesma seed."""
     paths_by_run: dict[RunId, list[Path]] = defaultdict(list)
+    # Na árvore conjunta, só aceita logs nos diretórios oficiais de cada variante.
+    definitive_tree = input_dir.resolve() == Path(__file__).resolve().parents[1] / "logs" or any(
+        path.is_dir() and (path.name == "baseline" or re.fullmatch(r"E\d+", path.name))
+        for path in input_dir.iterdir()
+    )
     for path in sorted(input_dir.rglob("*.log")):
         if not path.is_file():
             continue
         if match := LOG_FILENAME_RE.fullmatch(path.name):
+            if definitive_tree:
+                experiment = match["experiment"]
+                expected_dir = "baseline" if experiment == "E0" else experiment
+                if path.parent != input_dir / expected_dir:
+                    continue
             run_id = RunId(
                 experiment=match.group("experiment"),
                 dataset=match.group("dataset"),
@@ -275,16 +312,17 @@ def summarize_groups(groups: dict[tuple[str, str], list[tuple[RunMetrics, Path]]
     issues: list[str] = []
 
     for (experiment, dataset), runs in sorted(groups.items()):
-        params_set = {run.trainable_params for run, _ in runs}
         row: dict[str, object] = {
             "experiment": experiment,
             "dataset": dataset,
             "valid_runs": len(runs),
-            "trainable_params": next(iter(params_set)) if len(params_set) == 1 else None,
         }
-        if len(params_set) != 1:
-            details = ", ".join(f"{path}={run.trainable_params}" for run, path in runs)
-            issues.append(f"inconsistente: parâmetros treináveis divergentes em {experiment}/{dataset} ({details})")
+        for field, label in (("total_params", "totais"), ("trainable_params", "treináveis")):
+            counts = {getattr(run, field) for run, _ in runs}
+            row[field] = next(iter(counts)) if len(counts) == 1 else None
+            if len(counts) != 1:
+                details = ", ".join(f"{path}={getattr(run, field)}" for run, path in runs)
+                issues.append(f"inconsistente: parâmetros {label} divergentes em {experiment}/{dataset} ({details})")
 
         for field in AGGREGATES:
             values = [getattr(run, field) for run, _ in runs]
@@ -307,8 +345,10 @@ def print_summary(summary: list[dict[str, object]]) -> None:
     """Imprime o resumo formatado das métricas no terminal."""
     print("\nResultados consolidados (média ± desvio padrão amostral)")
     for row in summary:
-        params = row["trainable_params"] if row["trainable_params"] is not None else "divergentes"
-        print(f"\n{row['experiment']} / {row['dataset']} | {row['valid_runs']} execuções | parâmetros: {params}")
+        total = row["total_params"] if row["total_params"] is not None else "divergentes"
+        trainable = row["trainable_params"] if row["trainable_params"] is not None else "divergentes"
+        print(f"\n{row['experiment']} / {row['dataset']} | {row['valid_runs']} execuções"
+              f" | parâmetros totais: {total} | treináveis: {trainable}")
         for field, (label, digits) in AGGREGATES.items():
             mean = row[f"{field}_mean"]
             std = row[f"{field}_std"]
@@ -319,7 +359,8 @@ def print_summary(summary: list[dict[str, object]]) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=Path("logs"), help="diretório dos logs (padrão: logs)")
-    parser.add_argument("--output-dir", type=Path, default=Path("results"), help="diretório de saída (padrão: results)")
+    parser.add_argument("--output-dir", type=Path, default=Path("results/combined"),
+                        help="diretório de saída (padrão: results/combined)")
     args = parser.parse_args()
     if not args.input_dir.is_dir():
         parser.error(f"diretório de entrada inexistente ou inválido: {args.input_dir}")

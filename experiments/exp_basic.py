@@ -6,8 +6,6 @@ import torch
 import torch._dynamo as dynamo
 dynamo.config.suppress_errors = True
 
-import numpy as np
-
 class Exp_Basic(object):
     def __init__(self, args):
         self.args = args
@@ -22,14 +20,15 @@ class Exp_Basic(object):
                 self.model,
             )
 
-        # Count trainable parameters
-        model_parameters = filter(lambda p: p.requires_grad, self.model.parameters())
-        param_count = sum([np.prod(p.size()) for p in model_parameters])
+        # conta todos os parâmetros e, separadamente, os que recebem gradientes
+        total_params = sum(p.numel() for p in self.model.parameters())
+        trainable_params = sum(p.numel() for p in self.model.parameters() if p.requires_grad)
         
         # Calculate memory usage in bytes and convert to megabytes
-        memory_usage_bytes = param_count * 4    # 4 bytes per float32 parameter
+        memory_usage_bytes = trainable_params * 4    # 4 bytes per float32 parameter
         memory_usage_MB = memory_usage_bytes / (1024 ** 2) 
-        print(f"Total trainable parameters: {param_count}")
+        print(f"Total trainable parameters: {trainable_params}")
+        print(f"Total parameters: {total_params}")
         print(f"Memory usage for trainable parameters: {memory_usage_MB:.2f} MB")
         
         # Measure static memory footprint

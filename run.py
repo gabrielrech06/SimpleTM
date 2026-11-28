@@ -5,6 +5,21 @@ import random
 import numpy as np
 from model.SimpleTM import Model
 
+
+def training_setting(args, iteration):
+    fields = (
+        args.model_id, args.data, args.seq_len, args.pred_len, args.d_model,
+        args.d_ff, args.e_layers, args.wv, args.kernel_size, args.m, args.alpha,
+        args.l1_weight, args.learning_rate, args.lradj, args.batch_size,
+        args.fix_seed, args.use_norm,
+    )
+
+    # inclui experimento e repetição no identificador, preservando o formato do E0
+    if args.experiment != "E0":
+        fields = (args.experiment, *fields, iteration)
+    return "_".join(map(str, fields))
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description='iTransformer')
@@ -82,6 +97,8 @@ if __name__ == '__main__':
                                                                            'you can select [partial_start_index, min(enc_in + partial_start_index, N)]')
 
     # SimpleTM Arguments
+    # seleciona uma variante experimental pela CLI, o padrão é E0
+    parser.add_argument("--experiment", type=str, default="E0", choices=["E0", "E1", "E2", "E3", "E4", "E5"], help="Experimental variant of SimpleTM")
     parser.add_argument('--requires_grad', type=bool, default=True, help='Set to True to enable learnable wavelets')
     parser.add_argument('--wv', type=str, default='db1', help='Wavelet filter type. Supports all wavelets available in PyTorch Wavelets')
     parser.add_argument('--m', type=int, default=3, help='Number of levels for the stationary wavelet transform')
@@ -99,6 +116,14 @@ if __name__ == '__main__':
     args = parser.parse_args()
     args.use_gpu = True if torch.cuda.is_available() and args.use_gpu else False
 
+    if args.experiment == "E1":
+        args.alpha = 0.0
+    elif args.experiment == "E2":
+        args.requires_grad = False
+        args.kernel_size = None
+    elif args.experiment == "E3":
+        args.alpha = 0.3
+
     fix_seed = args.fix_seed
     random.seed(fix_seed)
     torch.manual_seed(fix_seed)
@@ -112,31 +137,18 @@ if __name__ == '__main__':
 
     print('Args in experiment:')
     print(args)
+    if args.experiment == "E3":
+        print("Wavelet transforms: disabled (single scale)")
+    elif args.experiment == "E4":
+        print("Encoder normalization: RMSNorm (eps=1e-5)")
+    elif args.experiment == "E5":
+        print("Encoder residual connections: disabled")
 
     Exp = Exp_Long_Term_Forecast
 
     if args.is_training:
         for ii in range(args.itr):
-            # setting record of experiments
-            setting = '{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}'.format(
-                args.model_id, 
-                args.data,
-                args.seq_len,
-                args.pred_len,
-                args.d_model,
-                args.d_ff,
-                args.e_layers,   
-                args.wv,
-                args.kernel_size,
-                args.m,
-                args.alpha,
-                args.l1_weight, 
-                args.learning_rate,
-                args.lradj,
-                args.batch_size,
-                args.fix_seed,
-                args.use_norm,
-                ii)
+            setting = training_setting(args, ii)
 
             exp = Exp(args)  # set experiments
             print('>>>>>>>start training : {}>>>>>>>>>>>>>>>>>>>>>>>>>>'.format(setting))
@@ -151,26 +163,28 @@ if __name__ == '__main__':
 
             torch.cuda.empty_cache()
     else:
-      
-        ii = 0
-        setting = '{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}'.format(
-            args.data,
-            args.seq_len,
-            args.pred_len,
-            args.d_model,
-            args.d_ff,
-            args.e_layers,
-            args.wv,
-            args.kernel_size,
-            args.m,
-            args.alpha,
-            args.l1_weight, 
-            args.learning_rate,
-            args.lradj,
-            args.batch_size,
-            args.fix_seed,
-            args.use_norm,
-            ii)
+        if args.experiment != "E0":
+            setting = training_setting(args, 0)
+        else:
+            ii = 0
+            setting = '{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}_{}'.format(
+                args.data,
+                args.seq_len,
+                args.pred_len,
+                args.d_model,
+                args.d_ff,
+                args.e_layers,
+                args.wv,
+                args.kernel_size,
+                args.m,
+                args.alpha,
+                args.l1_weight,
+                args.learning_rate,
+                args.lradj,
+                args.batch_size,
+                args.fix_seed,
+                args.use_norm,
+                ii)
 
         exp = Exp(args)  # set experiments
         print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))

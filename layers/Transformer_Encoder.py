@@ -3,14 +3,20 @@ import torch.nn.functional as F
 
 
 class EncoderLayer(nn.Module):
-    def __init__(self, attention, d_model, d_ff=None, dropout=0.1, activation="relu", dec_in=866):
+    def __init__(self, attention, d_model, d_ff=None, dropout=0.1, activation="relu", dec_in=866, rms_norm=False, residual=True):
         super(EncoderLayer, self).__init__()
         d_ff = d_ff or 4 * d_model
         self.attention = attention
         self.conv1 = nn.Conv1d(in_channels=d_model, out_channels=d_ff, kernel_size=1)
         self.conv2 = nn.Conv1d(in_channels=d_ff, out_channels=d_model, kernel_size=1)
-        self.norm1 = nn.LayerNorm(d_model)
-        self.norm2 = nn.LayerNorm(d_model)
+        # E4: substitui as 2 LayerNorm do bloco por RMSNorm com o mesmo epsilon
+        if rms_norm:
+            self.norm1 = nn.RMSNorm(d_model, eps=1e-5)
+            self.norm2 = nn.RMSNorm(d_model, eps=1e-5)
+        else:
+            self.norm1 = nn.LayerNorm(d_model)
+            self.norm2 = nn.LayerNorm(d_model)
+        self.residual = residual
         self.dropout = nn.Dropout(dropout)
         self.activation = F.relu if activation == "relu" else F.gelu
 
@@ -20,11 +26,14 @@ class EncoderLayer(nn.Module):
             attn_mask=attn_mask,
             tau=tau, delta=delta
         )
-        x = x + self.dropout(new_x)
+        new_x = self.dropout(new_x)
+        # E5: remove a soma residual da atenção
+        x = x + new_x if self.residual else new_x
         y = x = self.norm1(x)
         y = self.dropout(self.activation(self.conv1(y.transpose(-1, 1))))
         y = self.dropout(self.conv2(y).transpose(-1, 1))
-        return self.norm2(x + y), attn
+        # E5: remove a soma residual da FFN antes de norm2
+        return self.norm2(x + y if self.residual else y), attn
 
 
 class Encoder(nn.Module):

@@ -226,7 +226,9 @@ class Exp_Long_Term_Forecast(Exp_Basic):
         test_data, test_loader = self._get_data(flag='test')
         if test:
             print('loading model')
-            self.model.load_state_dict(torch.load(os.path.join('./checkpoints/' + setting, 'checkpoint.pth')))
+            # no teste separado de E1-E5, usa o diretório de checkpoints do treinamento
+            checkpoint_dir = './checkpoints/' if getattr(self.args, 'experiment', 'E0') == 'E0' else self.args.checkpoints
+            self.model.load_state_dict(torch.load(os.path.join(checkpoint_dir, setting, 'checkpoint.pth')))
 
         preds = []
         trues = []

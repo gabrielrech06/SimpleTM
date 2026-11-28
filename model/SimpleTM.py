@@ -14,11 +14,12 @@ class Model(nn.Module):
         self.output_attention = configs.output_attention
         self.use_norm = configs.use_norm
         self.geomattn_dropout = configs.geomattn_dropout
-        self.alpha = configs.alpha
-        self.kernel_size = configs.kernel_size
+        experiment = getattr(configs, "experiment", "E0")
+        self.alpha = {"E1": 0.0, "E3": 0.3}.get(experiment, configs.alpha)
+        self.kernel_size = None if experiment == "E2" else configs.kernel_size
+        rms_norm = experiment == "E4"
 
-        enc_embedding = DataEmbedding_inverted(configs.seq_len, configs.d_model, 
-                                               configs.embed, configs.freq, configs.dropout)
+        enc_embedding = DataEmbedding_inverted(configs.seq_len, configs.d_model, configs.embed, configs.freq, configs.dropout)
         self.enc_embedding = enc_embedding
 
         encoder = Encoder(
@@ -27,23 +28,29 @@ class Model(nn.Module):
                     GeomAttentionLayer(
                         GeomAttention(
                             False, configs.factor, attention_dropout=configs.dropout, 
-                            output_attention=configs.output_attention, alpha=self.alpha
+                            output_attention=configs.output_attention, alpha=self.alpha,
+                            dot_product_only=experiment == "E1"
                         ),
                         configs.d_model, 
-                        requires_grad=configs.requires_grad, 
+                        # E2: congela os 4 filtros de análise e síntese de cada camada
+                        requires_grad=configs.requires_grad and experiment != "E2",
                         wv=configs.wv, 
                         m=configs.m, 
                         d_channel=configs.dec_in, 
                         kernel_size=self.kernel_size, 
-                        geomattn_dropout=self.geomattn_dropout
+                        geomattn_dropout=self.geomattn_dropout,
+                        single_scale=experiment == "E3"
                     ),
                     configs.d_model,
                     configs.d_ff,
                     dropout=configs.dropout,
                     activation=configs.activation,
+                    rms_norm=rms_norm,
+                    residual=experiment != "E5",
                 ) for l in range(configs.e_layers) 
             ],
-            norm_layer=torch.nn.LayerNorm(configs.d_model)
+            # E4: troca também a normalização final do encoder, com o mesmo epsilon
+            norm_layer=nn.RMSNorm(configs.d_model, eps=1e-5) if rms_norm else nn.LayerNorm(configs.d_model)
         )
         self.encoder = encoder
 
@@ -82,4 +89,4 @@ class Model(nn.Module):
 
     def forward(self, x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None):
         dec_out, attns = self.forecast(x_enc, None, None, None)
-        return dec_out, attns 
+        return dec_out, attns
