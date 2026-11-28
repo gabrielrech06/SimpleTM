@@ -6,6 +6,8 @@ Reproduzir os resultados do SimpleTM (ICLR 2025) e investigar experimentalmente 
 
 ## Configurações experimentais
 
+### **E0: SimpleTM original (baseline)**
+Usar a implementação original do SimpleTM, sem modificações na arquitetura. Os resultados dessa configuração serão usados como referência para a comparação com as demais variantes.
 
 ### **E1: Atenção geométrica --> Dot-product attention**
 Substituir a atenção geométrica pela atenção convencional, preservando o restante da arquitetura. *Hipótese: a informação geométrica adicional contribui para modelar dependências entre variáveis.*
@@ -22,9 +24,10 @@ Alterar a técnica de normalização interna do encoder. *Hipótese: a centraliz
 ### **E5: Blocos residuais --> Blocos não residuais**
 Remover as skip connections. *Hipótese: a importância das conexões residuais aumenta com a profundidade do encoder, podendo ter maior impacto no Weather (4 camadas) do que no ETTh1 (1 camada).*
 
-Cada variante será comparada individualmente em relação ao baseline.
+### **E6: SWT + ISWT --> DWT + IDWT**
+Substituir a decomposição e reconstrução estacionárias pelas transformadas wavelet discretas convencionais, usando downsampling na decomposição e upsampling na reconstrução. Preservar os filtros treináveis, a família wavelet, a quantidade de níveis de decomposição e a atenção geométrica, adaptando as projeções às novas dimensões de cada escala. *Hipótese: a DWT pode reduzir o custo computacional da atenção devido à menor quantidade de tokens, mas a redução da resolução em cada escala pode prejudicar o desempenho preditivo*.
 
-## Datasets e hiperparâmetros (o baseline, do artigo original)
+## Datasets e hiperparâmetros (baseline, do código original)
 
 | Hiperparâmetro | ETTh1 | Weather |
 |---|---:|---:|
@@ -37,7 +40,7 @@ Cada variante será comparada individualmente em relação ao baseline.
 | Learning rate | 0.02 | 0.01 |
 | Batch size | 256 | 256 |
 | Wavelet | db1 | db4 |
-| Níveis SWT | 3 | 1 |
+| Níveis de decomposição Wavelet | 3 | 1 |
 | Alpha | 0.3 | 0.3 |
 | L1 weight | 0.0005 | 0.00005 |
 
@@ -50,14 +53,16 @@ Cada variante será comparada individualmente em relação ao baseline.
 - Scheduler: OneCycleLR.
 - Seleção do checkpoint: menor loss de validação.
 - Particionamento dos dados: conforme a implementação original.
-- Total: 6 configurações (baseline + 5 variantes) x 2 datasets x 5 seeds = 60 treinamentos.
+- Total: 7 configurações (baseline + 6 variantes) x 2 datasets x 5 seeds = 70 treinamentos.
 
 ## Métricas
 
 - MSE e MAE.
 - Número de parâmetros totais e treináveis.
-- Tempo total de treinamento.
+- Tempo acumulado dos loops de treinamento.
 - Tempo médio por época.
+- Tempo total de execução (wall time).
+- Variação percentual de MSE, MAE e tempo de execução em relação ao baseline.
 - Melhor época segundo a validação.
 - Quantidade de épocas executadas.
 
@@ -80,4 +85,4 @@ Resultados obtidos com o código original e seed 2025:
 | ETTh1 | 0.366 | 0.392 | 0.364609 | 0.392107 |
 | Weather | 0.162 | 0.207 | 0.156751 | 0.202479 |
 
-Os logs completos dessas execuções teste estão em `docs/testes_iniciais/`.
+Os logs completos dessas execuções teste estão em `docs/testes_iniciais/`. Os resultados definitivos da reprodução do baseline, considerando as 5 seeds, estão documentados em `docs/reproducao_baseline.md`.

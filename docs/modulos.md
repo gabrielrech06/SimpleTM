@@ -222,11 +222,36 @@ $$
 | ETTh1 | 28 | 28 | 56 |
 | Weather | 1344 | 1344 | 2688 |
 
-### 5.2. Experimentos relacionados
+### 5.2. Discrete Wavelet Transform (DWT) e sua inversa (IDWT)
+
+A DWT usa filtros passa-baixa e passa-alta, assim como a SWT, mas realiza downsampling por um fator de 2 a cada nível de decomposição. Partindo de uma representação latente de comprimento 32, cada nível reduz progressivamente o comprimento dos coeficientes de aproximação e detalhe:
+
+$$
+a_t^{(s+1)} = \sum_k h(k)a_{2t+k}^{(s)}
+$$
+
+$$
+d_t^{(s+1)} = \sum_k g(k)a_{2t+k}^{(s)}
+$$
+
+As equações omitem os deslocamentos de alinhamento dos filtros nas bordas do sinal. Na implementação proposta, a decomposição será realizada com convoluções de stride 2, enquanto a reconstrução usará upsampling e filtros de síntese.
+
+Diferentemente da SWT, os filtros não precisam ser dilatados a cada nível, já que o downsampling já reduz a resolução da representação. Considerando extensão periódica:
+
+| Dataset | Níveis | Comprimentos SWT | Comprimentos DWT |
+|---|---:|---|---|
+| ETTh1 | 3 | 32, 32, 32, 32 | 4, 4, 8, 16 |
+| Weather | 1 | 32, 32 | 16, 16 |
+
+Como os coeficientes da DWT possuem comprimentos diferentes entre os níveis, será necessário adaptar as projeções QKV e de saída, além de processar a atenção separadamente para cada escala. A IDWT realiza a reconstrução na ordem inversa da decomposição, recuperando o comprimento latente original de 32 posições. A redução da quantidade de tokens pode diminuir o custo computacional da atenção, cuja complexidade é quadrática em relação ao comprimento da sequência.
+
+### 5.3. Experimentos relacionados
 
 **E2 Filtros fixos:** congelar os filtros de análise e síntese nos valores originais de inicialização (db1 ou db4), preservando a decomposição multiescala e a atenção. O objetivo é avaliar a contribuição da adaptação dos filtros.
 
 **E3 Escala única:** remover a SWT e a ISWT, preservando as projeções QKV, a atenção geométrica e os demais componentes do encoder. A proposta de implementação usa `unsqueeze()` e `squeeze()` para manter a compatibilidade dimensional que precisa no encoder.
+
+**E6 DWT + IDWT:** substituir a SWT e a ISWT por DWT e IDWT. Isso reduz a quantidade de tokens processados pela atenção.
 
 ## 6. Geometric Product Attention
 
@@ -314,6 +339,19 @@ O baseline usa alpha = 0.3 e dropout de atenção igual a 0.1. A orientação do
 | Saída da atenção | B x 32 x (m+1) x C |
 
 Depois da atenção, a saída é permutada, passa por uma projeção linear e é encaminhada à ISWT. As 4 projeções lineares (Q, K, V e saída) possuem, juntas, 4,224 parâmetros treináveis por camada. O mecanismo geométrico não adiciona parâmetros treináveis.
+
+No experimento E6, a quantidade de posições latentes varia entre as escalas devido ao downsampling da DWT. Considerando T_s como o comprimento da representação na escala s, a matriz de atenção de cada escala possui dimensões B x T_s x T_s.
+
+A quantidade total de scores de atenção por amostra e camada passa a ser:
+
+$$
+\sum_s T_s^2
+$$
+
+| Dataset | Scores SWT | Scores DWT | Redução teórica |
+|---|---:|---:|---:|
+| ETTh1 | 4096 | 352 | 91.41% |
+| Weather | 2048 | 512 | 75.00% |
 
 ### 6.5. Experimento relacionado
 
@@ -434,4 +472,4 @@ A regularização atua sobre os scores de atenção, e não diretamente sobre os
 - Seleção do checkpoint: menor MSE de validação.
 - Mixed precision: desativada.
 
-Durante a validação, utiliza-se apenas o MSE, sem o termo de regularização. A avaliação final utiliza o checkpoint selecionado pela validação. Essas configurações serão preservadas em todos os experimentos E0-E5.
+Durante a validação, utiliza-se apenas o MSE, sem o termo de regularização. A avaliação final utiliza o checkpoint selecionado pela validação. Essas configurações serão preservadas em todos os experimentos E0-E6.
