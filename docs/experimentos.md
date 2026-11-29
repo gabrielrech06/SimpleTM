@@ -66,7 +66,7 @@ Substituir a decomposição e reconstrução estacionárias pelas transformadas 
 - Melhor época segundo a validação.
 - Quantidade de épocas executadas.
 
-Os resultados serão agregados por média e desvio padrão entre as cinco seeds, quando possível.
+Os resultados definitivos das 70 execuções foram agregados por média e desvio padrão amostral entre as cinco seeds e consolidados em `results/combined/` (`summary.csv`, `metrics.csv` e `learning_curves.csv`).
 
 ## Ambiente experimental
 

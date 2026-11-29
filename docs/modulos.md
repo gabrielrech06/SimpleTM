@@ -52,6 +52,7 @@ Cada token representa uma posição latente em determinada escala, contendo info
 | `layers/SWTAttention_Family.py` | WaveletEmbedding | SWT e ISWT |
 | `layers/SWTAttention_Family.py` | GeomAttentionLayer | Integração da decomposição, atenção e reconstrução |
 | `layers/SWTAttention_Family.py` | GeomAttention | Cálculo da atenção geométrica |
+| `layers/DWTAttention_Family.py` | DWTDecomposition, DWTReconstruction, DWTQKVProjection, DWTOutputProjection, DWTGeomAttentionLayer | DWT/IDWT, projeções independentes por banda e atenção geométrica na variante E6 |
 | `layers/Transformer_Encoder.py` | EncoderLayer | Residuais, FFN e LayerNorm |
 | `layers/Transformer_Encoder.py` | Encoder | Empilhamento dos blocos |
 
@@ -204,7 +205,7 @@ $$
 
 A divisão por 2 está presente na implementação original, mesmo não estando explícito na equação 6 do paper.
 
-- Entrada: B x C x (S+1) x 32.
+- Entrada: B x C x (m+1) x 32.
 - Saída: B x C x 32.
 
 Assim como na SWT, os filtros de síntese são específicos por variável, compartilhados entre os níveis e treináveis no baseline. Como os coeficientes são modificados pela atenção e os filtros de síntese são aprendidos independentemente, não existe garantia de reconstrução exata do embedding original. O objetivo é produzir uma representação refinada que incorpore as informações processadas em diferentes escalas.
@@ -224,6 +225,8 @@ $$
 
 ### 5.2. Discrete Wavelet Transform (DWT) e sua inversa (IDWT)
 
+**Localização:** `layers/DWTAttention_Family.py`, classes `DWTDecomposition`, `DWTReconstruction`, `DWTQKVProjection`, `DWTOutputProjection` e `DWTGeomAttentionLayer`.
+
 A DWT usa filtros passa-baixa e passa-alta, assim como a SWT, mas realiza downsampling por um fator de 2 a cada nível de decomposição. Partindo de uma representação latente de comprimento 32, cada nível reduz progressivamente o comprimento dos coeficientes de aproximação e detalhe:
 
 $$
@@ -234,24 +237,26 @@ $$
 d_t^{(s+1)} = \sum_k g(k)a_{2t+k}^{(s)}
 $$
 
-As equações omitem os deslocamentos de alinhamento dos filtros nas bordas do sinal. Na implementação proposta, a decomposição será realizada com convoluções de stride 2, enquanto a reconstrução usará upsampling e filtros de síntese.
+As equações omitem os deslocamentos de alinhamento dos filtros nas bordas do sinal. Na implementação definitiva do experimento E6, os filtros de análise (`dec_lo[::-1]`, `dec_hi[::-1]`) e de síntese (`rec_lo`, `rec_hi`) são treináveis por variável (`groups=C`) e inicializados pelo PyWavelets conforme a família wavelet de cada dataset (`db1` no ETTh1 e `db4` no Weather). A decomposição usa convoluções *depthwise* com `stride=2` (`F.conv1d`) e a reconstrução usa convoluções transpostas com `stride=2` (`F.conv_transpose1d`).
 
-Diferentemente da SWT, os filtros não precisam ser dilatados a cada nível, já que o downsampling já reduz a resolução da representação. Considerando extensão periódica:
+Quando o filtro possui comprimento maior que 2 (`padding = dec_len // 2 - 1 > 0`, caso de `db4` com comprimento 8 e `padding=3`), a decomposição aplica extensão periódica (indexação circular) antes da convolução, e a reconstrução dobra periodicamente as contribuições das bordas (`index_add` módulo `2 * L`), mantendo as dimensões exatas a cada nível. Para `db1` (`dec_len = 2`), `padding = 0`.
 
-| Dataset | Níveis | Comprimentos SWT | Comprimentos DWT |
-|---|---:|---|---|
-| ETTh1 | 3 | 32, 32, 32, 32 | 4, 4, 8, 16 |
-| Weather | 1 | 32, 32 | 16, 16 |
+Diferentemente da SWT, os filtros não precisam ser dilatados a cada nível, já que o downsampling já reduz a resolução da representação. Na implementação, `DWTDecomposition` retorna as bandas na ordem $[d^{(1)}, \dots, d^{(m)}, a^{(m)}]$, com comprimentos:
 
-Como os coeficientes da DWT possuem comprimentos diferentes entre os níveis, será necessário adaptar as projeções QKV e de saída, além de processar a atenção separadamente para cada escala. A IDWT realiza a reconstrução na ordem inversa da decomposição, recuperando o comprimento latente original de 32 posições. A redução da quantidade de tokens pode diminuir o custo computacional da atenção, cuja complexidade é quadrática em relação ao comprimento da sequência.
+| Dataset | Wavelet | Níveis | Comprimentos SWT | Comprimentos DWT (`[d^(1), ..., d^(m), a^(m)]`) |
+|---|---|---:|---|---|
+| ETTh1 | db1 | 3 | 32, 32, 32, 32 | 16, 8, 4, 4 |
+| Weather | db4 | 1 | 32, 32 | 16, 16 |
+
+Na `DWTGeomAttentionLayer`, a entrada é decomposta uma única vez pela DWT e as mesmas bandas são reutilizadas como entrada das projeções de Q, K e V. Como os coeficientes da DWT possuem comprimentos diferentes entre os níveis, `DWTQKVProjection` e `DWTOutputProjection` utilizam projeções lineares independentes por banda (`nn.Linear(T_s, T_s)`), com dropout `geomattn_dropout=0.5` em Q, K e V, e a atenção geométrica é aplicada separadamente em cada banda (`apply_dwt_attention`). A IDWT realiza a reconstrução na ordem inversa da decomposição, recuperando o comprimento latente original de 32 posições. Com essas projeções por banda, o total de parâmetros do modelo passa de 12.856 para 10.168 no ETTh1 e de 34.880 para 26.688 no Weather, mantendo a mesma quantidade de parâmetros nos filtros wavelet ($4CKN$). A redução da quantidade de tokens diminui o custo teórico da atenção, cuja complexidade é quadrática em relação ao comprimento da sequência.
 
 ### 5.3. Experimentos relacionados
 
 **E2 Filtros fixos:** congelar os filtros de análise e síntese nos valores originais de inicialização (db1 ou db4), preservando a decomposição multiescala e a atenção. O objetivo é avaliar a contribuição da adaptação dos filtros.
 
-**E3 Escala única:** remover a SWT e a ISWT, preservando as projeções QKV, a atenção geométrica e os demais componentes do encoder. A proposta de implementação usa `unsqueeze()` e `squeeze()` para manter a compatibilidade dimensional que precisa no encoder.
+**E3 Escala única:** remover a SWT e a ISWT, preservando as projeções QKV, a atenção geométrica e os demais componentes do encoder. A implementação usa `unsqueeze(-2)` e `squeeze(-2)` para manter a compatibilidade dimensional exigida pelo encoder.
 
-**E6 DWT + IDWT:** substituir a SWT e a ISWT por DWT e IDWT. Isso reduz a quantidade de tokens processados pela atenção.
+**E6 DWT + IDWT:** substituir a SWT e a ISWT por DWT e IDWT com filtros treináveis (`db1`/`db4`), extensão periódica, reutilização da decomposição para Q, K e V e projeções lineares independentes por banda, reduzindo a quantidade de tokens processados pela atenção.
 
 ## 6. Geometric Product Attention
 
@@ -340,7 +345,7 @@ O baseline usa alpha = 0.3 e dropout de atenção igual a 0.1. A orientação do
 
 Depois da atenção, a saída é permutada, passa por uma projeção linear e é encaminhada à ISWT. As 4 projeções lineares (Q, K, V e saída) possuem, juntas, 4,224 parâmetros treináveis por camada. O mecanismo geométrico não adiciona parâmetros treináveis.
 
-No experimento E6, a quantidade de posições latentes varia entre as escalas devido ao downsampling da DWT. Considerando T_s como o comprimento da representação na escala s, a matriz de atenção de cada escala possui dimensões B x T_s x T_s.
+No experimento E6, a quantidade de posições latentes varia entre as escalas devido ao downsampling da DWT. A entrada é decomposta uma única vez pela DWT, as projeções Q, K, V e de saída são independentes por banda (`nn.Linear(T_s, T_s)`), e a atenção geométrica é aplicada separadamente em cada banda, gerando uma matriz de atenção de dimensões B x T_s x T_s.
 
 A quantidade total de scores de atenção por amostra e camada passa a ser:
 
@@ -353,11 +358,13 @@ $$
 | ETTh1 | 4096 | 352 | 91.41% |
 | Weather | 2048 | 512 | 75.00% |
 
+Para manter a consistência da regularização L1 entre bandas de tamanhos distintos, a `DWTGeomAttentionLayer` calcula a média dos valores absolutos dos scores ponderada por $T_s^2$.
+
 ### 6.5. Experimento relacionado
 
 **E1: Geometric Product Attention --> Dot-product Attention:** substituir o cálculo dos scores geométricos pelo produto escalar convencional, equivalente a alpha = 0.
 
-A implementação deverá evitar o cálculo desnecessário do wedge product, permitindo avaliar também o impacto no custo computacional. O objetivo é investigar a contribuição do produto exterior na modelagem das dependências entre tokens multivariados.
+A implementação evita o cálculo desnecessário do wedge product (`dot_product_only=True` em `GeomAttention`), permitindo avaliar também o impacto no custo computacional. O objetivo é investigar a contribuição do produto exterior na modelagem das dependências entre tokens multivariados.
 
 ## 7. Layer Normalization (LayerNorm)
 
@@ -441,7 +448,7 @@ Diferentemente de Transformers convencionais, a configuração usada não realiz
 
 ## 9. Função de perda e treinamento
 
-**Localização:** `experiments/exp_long_term_forecasting.py` e `layers/SWTAttention_Family.py`.
+**Localização:** `experiments/exp_long_term_forecasting.py`, `layers/SWTAttention_Family.py` e `layers/DWTAttention_Family.py`.
 
 O treinamento usa o MSE como função de perda preditiva, juntamente com um termo de regularização L1 sobre os scores de atenção:
 
@@ -472,4 +479,4 @@ A regularização atua sobre os scores de atenção, e não diretamente sobre os
 - Seleção do checkpoint: menor MSE de validação.
 - Mixed precision: desativada.
 
-Durante a validação, utiliza-se apenas o MSE, sem o termo de regularização. A avaliação final utiliza o checkpoint selecionado pela validação. Essas configurações serão preservadas em todos os experimentos E0-E6.
+Durante a validação, apenas o MSE é usado, sem o termo de regularização. Essas configurações foram preservadas em todos os experimentos E0-E6.
