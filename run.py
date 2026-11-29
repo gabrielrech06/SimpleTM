@@ -126,8 +126,7 @@ if __name__ == '__main__':
     elif args.experiment == "E6":
         if args.output_attention:
             parser.error("E6 requer output_attention=False. Omita --output_attention.")
-        args.wv = "haar"
-        args.kernel_size = 2
+        # E6: mantém a família wavelet escolhida e os filtros treináveis
         args.requires_grad = True
 
     fix_seed = args.fix_seed

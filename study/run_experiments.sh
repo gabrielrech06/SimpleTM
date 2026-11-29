@@ -7,6 +7,7 @@ Uso: bash study/run_experiments.sh [--experiment E1] [--dataset ETTh1] [--seed 2
 
 Repita uma opção para selecionar vários valores.
 Sem filtros, executa E1-E5 em ETTh1 e Weather com as seeds 2025-2029.
+Use --experiment E6 para selecionar a variante DWT + IDWT.
 EOF
 }
 
@@ -16,7 +17,7 @@ seeds=()
 while (( $# > 0 )); do
     case "$1:${2-}" in
         --help:*|-h:*) usage; exit 0 ;;
-        --experiment:E[1-5]) experiments+=("$2") ;;
+        --experiment:E[1-6]) experiments+=("$2") ;;
         --dataset:ETTh1|--dataset:Weather) datasets+=("$2") ;;
         --seed:202[5-9]) seeds+=("$2") ;;
         *)

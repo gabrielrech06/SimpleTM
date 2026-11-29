@@ -34,12 +34,14 @@ class Model(nn.Module):
             )
 
             if experiment == "E6":
+                # E6: inicializa a DWT e a IDWT com a wavelet escolhida na CLI
                 return DWTGeomAttentionLayer(
                     attention=attention,
                     d_channel=configs.dec_in,
                     d_model=configs.d_model,
                     m=configs.m,
                     geomattn_dropout=self.geomattn_dropout,
+                    wv=configs.wv,
                 )
 
             return GeomAttentionLayer(
