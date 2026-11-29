@@ -98,7 +98,7 @@ if __name__ == '__main__':
 
     # SimpleTM Arguments
     # seleciona uma variante experimental pela CLI, o padrão é E0
-    parser.add_argument("--experiment", type=str, default="E0", choices=["E0", "E1", "E2", "E3", "E4", "E5"], help="Experimental variant of SimpleTM")
+    parser.add_argument("--experiment", type=str, default="E0", choices=["E0", "E1", "E2", "E3", "E4", "E5", "E6"], help="Experimental variant of SimpleTM")
     parser.add_argument('--requires_grad', type=bool, default=True, help='Set to True to enable learnable wavelets')
     parser.add_argument('--wv', type=str, default='db1', help='Wavelet filter type. Supports all wavelets available in PyTorch Wavelets')
     parser.add_argument('--m', type=int, default=3, help='Number of levels for the stationary wavelet transform')
@@ -123,6 +123,12 @@ if __name__ == '__main__':
         args.kernel_size = None
     elif args.experiment == "E3":
         args.alpha = 0.3
+    elif args.experiment == "E6":
+        if args.output_attention:
+            parser.error("E6 requer output_attention=False. Omita --output_attention.")
+        args.wv = "haar"
+        args.kernel_size = 2
+        args.requires_grad = True
 
     fix_seed = args.fix_seed
     random.seed(fix_seed)

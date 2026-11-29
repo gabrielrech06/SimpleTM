@@ -3,6 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from layers.Transformer_Encoder import Encoder, EncoderLayer
 from layers.SWTAttention_Family import GeomAttentionLayer, GeomAttention
+from layers.DWTAttention_Family import DWTGeomAttentionLayer
 from layers.Embed import DataEmbedding_inverted
 
 
@@ -22,25 +23,41 @@ class Model(nn.Module):
         enc_embedding = DataEmbedding_inverted(configs.seq_len, configs.d_model, configs.embed, configs.freq, configs.dropout)
         self.enc_embedding = enc_embedding
 
+        def build_attention_layer():
+            attention = GeomAttention(
+                False,
+                configs.factor,
+                attention_dropout=configs.dropout,
+                output_attention=configs.output_attention,
+                alpha=self.alpha,
+                dot_product_only=experiment == "E1",
+            )
+
+            if experiment == "E6":
+                return DWTGeomAttentionLayer(
+                    attention=attention,
+                    d_channel=configs.dec_in,
+                    d_model=configs.d_model,
+                    m=configs.m,
+                    geomattn_dropout=self.geomattn_dropout,
+                )
+
+            return GeomAttentionLayer(
+                attention,
+                configs.d_model,
+                requires_grad=configs.requires_grad and experiment != "E2",
+                wv=configs.wv,
+                m=configs.m,
+                d_channel=configs.dec_in,
+                kernel_size=self.kernel_size,
+                geomattn_dropout=self.geomattn_dropout,
+                single_scale=experiment == "E3",
+            )
+        
         encoder = Encoder(
             [  
                 EncoderLayer(
-                    GeomAttentionLayer(
-                        GeomAttention(
-                            False, configs.factor, attention_dropout=configs.dropout, 
-                            output_attention=configs.output_attention, alpha=self.alpha,
-                            dot_product_only=experiment == "E1"
-                        ),
-                        configs.d_model, 
-                        # E2: congela os 4 filtros de análise e síntese de cada camada
-                        requires_grad=configs.requires_grad and experiment != "E2",
-                        wv=configs.wv, 
-                        m=configs.m, 
-                        d_channel=configs.dec_in, 
-                        kernel_size=self.kernel_size, 
-                        geomattn_dropout=self.geomattn_dropout,
-                        single_scale=experiment == "E3"
-                    ),
+                    build_attention_layer(),
                     configs.d_model,
                     configs.d_ff,
                     dropout=configs.dropout,
